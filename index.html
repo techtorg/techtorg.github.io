@@ -1,0 +1,278 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>techno-torg.by</title>
+  <style>
+    :root{
+      --bg:#0b0f14;
+      --panel:#0f1720;
+      --text:#e6eef8;
+      --muted:#9aa7b8;
+      --light-blue:#aee8ff;
+      --light-green:#bfffc3;
+      --light-gray:#d6d6d6;
+      --blue:#2b6df6;
+    }
+    html,body{height:100%;margin:0;font-family:Inter,Segoe UI,Arial,sans-serif;background:var(--bg);color:var(--text);}
+    .app{min-height:100%;display:flex;flex-direction:column}
+    header{display:flex;justify-content:space-between;align-items:center;padding:18px 24px}
+    .balance{font-weight:700;font-size:20px}
+    .btn-withdraw{background:var(--light-gray);color:#0b0f14;padding:8px 14px;border-radius:10px;border:none;cursor:pointer;font-weight:600}
+    main{flex:1;display:flex;align-items:center;justify-content:center;position:relative}
+
+    .center-col{display:flex;flex-direction:column;align-items:center;gap:14px}
+    /* Bigger buttons and lifted up */
+    .btn-buy{background:var(--light-blue);color:#042433;padding:22px 44px;border-radius:16px;border:none;font-size:20px;font-weight:700;cursor:pointer;transform:translateY(-8px);box-shadow:0 8px 20px rgba(10,120,180,0.12)}
+    .btn-sell{background:var(--light-green);color:#042f15;padding:20px 40px;border-radius:16px;border:none;font-size:20px;font-weight:700;cursor:pointer;transform:translateY(-12px);box-shadow:0 8px 20px rgba(40,160,80,0.12)}
+    .btn-promocode{background:var(--blue);color:white;padding:12px 22px;border-radius:12px;border:none;cursor:pointer;font-weight:700}
+
+    /* Modal base */
+    .modal-backdrop{position:fixed;inset:0;background:rgba(0,0,0,0.6);display:flex;align-items:center;justify-content:center}
+    .modal{background:var(--panel);padding:18px;border-radius:12px;width:320px;color:var(--text);box-shadow:0 10px 40px rgba(0,0,0,0.6);position:relative}
+    .modal h3{margin:0 0 8px 0;font-size:18px}
+    .modal .price{color:var(--muted);margin-bottom:12px}
+    .modal .controls{display:flex;gap:8px}
+    .modal .small-x{position:absolute;right:10px;top:8px;background:transparent;border:1px solid var(--muted);color:var(--muted);border-radius:6px;padding:3px 7px;cursor:pointer}
+    input[type=text], input[type=number]{width:100%;padding:10px;border-radius:8px;border:1px solid #2b3944;background:#091016;color:var(--text);margin-bottom:10px}
+    .modal button{padding:8px 12px;border-radius:8px;border:none;cursor:pointer;font-weight:700}
+    .modal .buy-btn{background:var(--light-blue);color:#042433}
+    .modal .next-btn{background:#2b3944;color:var(--text)}
+    .modal .sell-action{background:var(--light-green);color:#042f15}
+    .modal .confirm{background:var(--blue);color:white}
+
+    .muted{color:var(--muted);font-size:13px}
+    .inventory-list{max-height:160px;overflow:auto;padding:8px;border-radius:8px;border:1px dashed #21303a;background:#081218}
+
+    footer{padding:18px;text-align:center;color:var(--muted)}
+
+    /* small responsive */
+    @media (max-width:420px){
+      .modal{width:92%}
+      .btn-buy{padding:16px 28px;font-size:18px}
+      .btn-sell{padding:16px 28px;font-size:18px}
+    }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <header>
+      <div class="balance" id="balance">$0</div>
+      <button id="withdrawBtn" class="btn-withdraw">Вывести</button>
+    </header>
+    <main>
+      <div class="center-col">
+        <button id="buyBtn" class="btn-buy">Купить</button>
+        <button id="sellBtn" class="btn-sell">Продать</button>
+        <div style="height:18px"></div>
+        <button id="promoBtn" class="btn-promocode">Промокод</button>
+      </div>
+    </main>
+    <footer>Ваш анонимный спонсор<br><b>4192 9311 9589 3363</b></footer>
+  </div>
+
+  <!-- modals will be injected -->
+  <div id="modals"></div>
+
+  <script>
+    // Items list
+    const ITEMS = [
+      'Компьютерный кейс Intel (чёрный)',
+      'Блок питания Intel 800W',
+      'Мат.плата Intel Core 2400',
+      'Процессор Intel Core i5-3470 lvy Bridge',
+      'Кулер CP7-XHESB-PL-GP',
+      'ОЗУ DDR4 32Gb GIGABYTE B550M-DS3H',
+      'Хард Western Digital Purple WD20PURX 2Tb',
+      'Монитор LG 24MK600 FHD (чёрный)',
+      'Мышь Intel Bluetooth Mouse',
+      'Клавиатура Intel Keyboard',
+      'Колонки Intel Dolby Speakerphone',
+      'Наушник BLOODY 528C (чёрный)',
+      'Адаптер-WIFI PC Duza 300Mbit/s',
+      'Роутер AC1200 WiFi VoIP GPON XC220',
+      'Сканер Canon Unit 102 (чёрный)',
+      'Принтер ч/б Canon LBP6020B (чёрный)',
+      'Принтер 3в1 ч/б Canon MF3010 (чёрный)',
+      'Проектор Optoma S336 (чёрный)',
+      'Трекер-GPS TK905 (чёрный)'
+    ];
+
+    // State
+    let balance = 0;
+    let inventory = []; // {name, boughtPrice}
+
+    const balanceEl = document.getElementById('balance');
+    const modals = document.getElementById('modals');
+
+    function updateBalance(){
+      balanceEl.textContent = '$' + balance.toFixed(2);
+    }
+
+    function randInt(min,max){return Math.floor(Math.random()*(max-min+1))+min}
+    function randomItem(){
+      const name = ITEMS[randInt(0,ITEMS.length-1)];
+      const price = randInt(1,50);
+      return {name,price};
+    }
+
+    // On load: sponsor message and add $50 each load
+    window.addEventListener('load',()=>{
+      balance += 50;
+      updateBalance();
+      alert('Анонимный спонсор перечислил со своей карты 4192 9311 9589 3363 на ваш игровой счёт 50$ в качестве без процентного кредита. Зарабатывайте в торгах без вложений и не забудьте вернуть сумму без процентного кредита на номер карты спонсора.');
+    });
+
+    // Buy modal
+    document.getElementById('buyBtn').addEventListener('click',()=>openBuyModal());
+    function openBuyModal(){
+      let current = randomItem();
+      renderModal(
+        `
+        <div class="modal" id="buyModal">
+          <button class="small-x" id="closeBuy">X</button>
+          <h3 id="buyName">${escapeHtml(current.name)}</h3>
+          <div class="price" id="buyPrice">Цена: $${current.price}</div>
+          <div class="controls">
+            <button class="buy-btn" id="confirmBuy">Купить</button>
+            <button class="next-btn" id="nextItem">Далее</button>
+          </div>
+        </div>
+        `
+      );
+
+      document.getElementById('closeBuy').onclick = closeModals;
+      document.getElementById('nextItem').onclick = ()=>{
+        current = randomItem();
+        document.getElementById('buyName').textContent = current.name;
+        document.getElementById('buyPrice').textContent = 'Цена: $' + current.price;
+      };
+      document.getElementById('confirmBuy').onclick = ()=>{
+        if(balance < current.price){
+          alert('Недостаточно средств для покупки.');
+          return;
+        }
+        balance -= current.price;
+        inventory.push({name:current.name, boughtPrice:current.price});
+        updateBalance();
+        alert('Вы купили: ' + current.name + ' за $' + current.price);
+        closeModals();
+      };
+    }
+
+    // Sell modal
+    document.getElementById('sellBtn').addEventListener('click',()=>openSellModal());
+    function openSellModal(){
+      if(inventory.length===0){
+        alert('У вас нет купленных товаров для продажи.');
+        return;
+      }
+      // build select with inventory
+      const options = inventory.map((it,idx)=>`<option value="${idx}">${escapeHtml(it.name)} (куплено за $${it.boughtPrice})</option>`).join('');
+      renderModal(`
+        <div class="modal" id="sellModal">
+          <button class="small-x" id="closeSell">X</button>
+          <h3>Продать товар</h3>
+          <div class="muted">Выберите товар:</div>
+          <select id="sellSelect" style="width:100%;padding:8px;border-radius:8px;margin:10px 0;background:#081218;color:var(--text)">${options}</select>
+          <input type="number" id="sellAmount" placeholder="Введите сумму продажи (произвольная)" />
+          <button class="sell-action" id="findBuyer">Найти покупателя и продать</button>
+          <div id="sellTimer" style="margin-top:10px" class="muted"></div>
+        </div>
+      `);
+
+      document.getElementById('closeSell').onclick = closeModals;
+      let timerId = null;
+      document.getElementById('findBuyer').onclick = ()=>{
+        const idx = parseInt(document.getElementById('sellSelect').value,10);
+        const amount = parseFloat(document.getElementById('sellAmount').value);
+        if(isNaN(amount) || amount <= 0){alert('Введите корректную сумму продажи');return}
+        // start 25s countdown
+        let t = 25;
+        document.getElementById('sellTimer').textContent = 'Ожидание покупателя: ' + t + ' с.';
+        document.getElementById('findBuyer').disabled = true;
+        timerId = setInterval(()=>{
+          t--;
+          document.getElementById('sellTimer').textContent = 'Ожидание покупателя: ' + t + ' с.';
+          if(t<=0){
+            clearInterval(timerId);
+            document.getElementById('sellTimer').textContent = 'Покупатель найден';
+            // add amount to balance
+            balance += amount;
+            // remove item from inventory
+            inventory.splice(idx,1);
+            updateBalance();
+            setTimeout(()=>{alert('Покупатель найден. Сумма $' + amount + ' будет зачислена на ваш счёт.'); closeModals();},300);
+          }
+        },1000);
+      };
+    }
+
+    // Withdraw modal
+    document.getElementById('withdrawBtn').addEventListener('click',()=>openWithdrawModal());
+    function openWithdrawModal(){
+      renderModal(`
+        <div class="modal" id="withdrawModal">
+          <button class="small-x" id="closeWithdraw">X</button>
+          <h3>Вывести средства</h3>
+          <div class="muted">Введите 16-значный номер карты:</div>
+          <input type="text" id="cardNumber" placeholder="1234 1234 1234 1234" maxlength="19" />
+          <div class="muted">Сумма вывода:</div>
+          <input type="number" id="withdrawAmount" placeholder="Например 25" />
+          <button class="confirm" id="confirmWithdraw">Подтвердить вывод</button>
+        </div>
+      `);
+      document.getElementById('closeWithdraw').onclick = closeModals;
+      document.getElementById('confirmWithdraw').onclick = ()=>{
+        const card = document.getElementById('cardNumber').value.replace(/\s+/g,'');
+        const amount = parseFloat(document.getElementById('withdrawAmount').value);
+        if(!/^\d{16}$/.test(card)){alert('Неверный формат номера карты. Введите 16 цифр.');return}
+        if(isNaN(amount) || amount<=0){alert('Введите корректную сумму');return}
+        if(amount > balance){alert('На счёте недостаточно средств');return}
+        balance -= amount;
+        updateBalance();
+        alert('Ваш запрос принят!!! Из-за многочисленных запросов на вывод средств, ваша указанная сумма будет зачислена на указанную вами карту в течении 48 часов.');
+        closeModals();
+      };
+    }
+
+    // Promo modal
+    document.getElementById('promoBtn').addEventListener('click',()=>openPromoModal());
+    function openPromoModal(){
+      renderModal(`
+        <div class="modal" id="promoModal">
+          <button class="small-x" id="closePromo">X</button>
+          <h3>Промокод</h3>
+          <input type="text" id="promoInput" placeholder="Введите промокод" />
+          <button class="confirm" id="activatePromo">Активировать</button>
+        </div>
+      `);
+      document.getElementById('closePromo').onclick = closeModals;
+      document.getElementById('activatePromo').onclick = ()=>{
+        const code = document.getElementById('promoInput').value.trim();
+        if(code === 'DENGI'){
+          balance += 100;
+          updateBalance();
+          alert('Промокод принят: +$100');
+          closeModals();
+        } else {
+          alert('Неверный промокод');
+        }
+      };
+    }
+
+    // Helpers
+    function renderModal(innerHtml){
+      modals.innerHTML = `<div class="modal-backdrop">${innerHtml}</div>`;
+      // close on backdrop click
+      modals.querySelector('.modal-backdrop').addEventListener('click',(e)=>{
+        if(e.target.classList.contains('modal-backdrop')) closeModals();
+      });
+    }
+    function closeModals(){modals.innerHTML='';}
+
+    function escapeHtml(s){return s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');}
+  </script>
+</body>
+</html>
